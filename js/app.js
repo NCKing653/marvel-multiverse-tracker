@@ -1,4 +1,4 @@
-```javascript
+javascript
 /* ==========================================================================
    MARVEL MULTIVERSE TRACKER — Motore GitHub Pages (Smart Merge + Admin API)
    ========================================================================== */
@@ -2087,4 +2087,3 @@ marvel-multiverse-tracker/
 │   └── app.js
 └── posters/
     └── .gitkeep   (file vuoto, opzionale)
-```
