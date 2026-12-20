@@ -180,18 +180,31 @@ button, select, input, textarea { font-family: inherit; color: var(--text); }
   border-color: rgba(56, 189, 248, 0.35);
   color: #7dd3fc;
 }
-
 .btn-accent-soft:hover { background: rgba(56, 189, 248, 0.24); }
+
+.btn-success-soft {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.38);
+  color: #86efac;
+}
+.btn-success-soft:hover { background: rgba(34, 197, 94, 0.25); }
+
+.btn-purple-soft {
+  background: rgba(168, 85, 247, 0.16);
+  border-color: rgba(168, 85, 247, 0.4);
+  color: #e9d5ff;
+}
+.btn-purple-soft:hover { background: rgba(168, 85, 247, 0.28); }
 
 .btn-danger {
   background: rgba(239, 68, 68, 0.12);
   border-color: rgba(239, 68, 68, 0.32);
   color: #fca5a5;
 }
-
 .btn-danger:hover { background: rgba(239, 68, 68, 0.24); }
+
 .btn-sm { padding: 5px 10px; font-size: 0.76rem; border-radius: 7px; }
-.btn-xs { padding: 3px 8px; font-size: 0.72rem; border-radius: 6px; }
+.btn-xs { padding: 4px 9px; font-size: 0.72rem; border-radius: 6px; }
 
 /* Dashboard */
 .dashboard {
@@ -758,72 +771,156 @@ button, select, input, textarea { font-family: inherit; color: var(--text); }
   max-width: 100%;
 }
 
-/* Kanban View */
-.kanban-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 14px;
-  align-items: start;
-}
-
-.kanban-col {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-top: 4px solid var(--col-color);
-  border-radius: 14px;
-  padding: 12px;
+/* ==========================================================================
+   Watchlist Hub (Stile Disney+ / Trakt — Continua a guardare + Schede ampie)
+   ========================================================================== */
+.watchlist-wrap {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-height: 76vh;
-  overflow-y: auto;
+  gap: 20px;
 }
 
-.kanban-header {
+.wl-section {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: var(--shadow);
+}
+
+.wl-continue {
+  border-top: 3px solid var(--in-corso);
+  background:
+    linear-gradient(135deg, rgba(56, 189, 248, 0.08), transparent 45%),
+    var(--bg-elevated);
+}
+
+.wl-section-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  background: var(--bg-elevated);
-  z-index: 2;
+  gap: 10px;
+  margin-bottom: 14px;
 }
 
-.kanban-card {
+.wl-section-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.wl-tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.wl-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wl-tab {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.wl-tab:hover {
+  color: #fff;
+  border-color: var(--tab-color, var(--border-strong));
+}
+
+.wl-tab.active {
+  color: #fff;
+  background: color-mix(in srgb, var(--tab-color, var(--accent)) 20%, #101422);
+  border-color: var(--tab-color, var(--accent));
+}
+
+.wl-tab-count {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.wl-continue-grid,
+.wl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(430px, 1fr));
+  gap: 14px;
+}
+
+.wl-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: 11px;
-  padding: 10px;
+  border-left: 4px solid var(--earth-color, var(--accent));
+  border-radius: 13px;
+  padding: 13px;
   display: flex;
-  gap: 11px;
+  gap: 15px;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.kanban-card:hover { border-color: var(--earth-color, #475569); background: var(--bg-hover); }
-
-.thumb-mini {
-  width: 56px;
-  height: 84px;
-  border-radius: 7px;
-  overflow: hidden;
-  flex-shrink: 0;
-  background: linear-gradient(150deg, color-mix(in srgb, var(--earth-color, #e62429) 35%, #121728), #080b14);
-  border: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.65rem;
-  font-weight: 800;
-  text-align: center;
-  padding: 4px;
-  color: rgba(255, 255, 255, 0.75);
-  position: relative;
+.wl-card:hover {
+  border-color: var(--earth-color, var(--border-strong));
+  background: var(--bg-hover);
 }
 
-.thumb-mini img {
+.wl-poster {
+  width: 92px;
+  height: 138px;
+  border-radius: 9px;
+  overflow: hidden;
+  flex-shrink: 0;
+  position: relative;
+  border: 1px solid var(--border);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--earth-color, #e62429) 35%, #121728), #080b14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6px;
+}
+
+.wl-poster-code {
+  font-size: 0.62rem;
+  font-weight: 900;
+  color: var(--earth-color, var(--accent));
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.wl-poster-name {
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.wl-poster img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -831,7 +928,102 @@ button, select, input, textarea { font-family: inherit; color: var(--text); }
   object-fit: cover;
 }
 
-.kanban-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.wl-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.wl-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.wl-title {
+  font-size: 0.98rem;
+  font-weight: 800;
+  line-height: 1.24;
+}
+
+.wl-year {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.wl-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.wl-plot {
+  font-size: 0.79rem;
+  color: var(--text-muted);
+  line-height: 1.42;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.wl-note {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  border-radius: 7px;
+  padding: 4px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wl-ep-box {
+  background: rgba(14, 165, 233, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 8px;
+  padding: 6px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.wl-ep-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #bae6fd;
+}
+
+.wl-actions {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.wl-action-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
 
 /* Table View */
 .table-wrap {
@@ -1191,5 +1383,7 @@ tbody tr:hover { background: rgba(255, 255, 255, 0.04); }
   .detail-content { grid-template-columns: 1fr; }
   .detail-poster-box { width: 185px; margin: 0 auto; }
   .poster-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; padding: 12px; }
+  .wl-continue-grid, .wl-grid { grid-template-columns: 1fr; }
+  .wl-poster { width: 76px; height: 114px; }
   .form-grid { grid-template-columns: 1fr; }
 }
