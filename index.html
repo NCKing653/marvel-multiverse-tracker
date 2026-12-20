@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Marvel Multiverse Tracker — Catalogo Completo per Terre</title>
+  <meta name="description" content="Traccia tutti i film, le serie TV, gli episodi e gli special Marvel divisi per Terre del Multiverso. Gratuito, offline-ready e personalizzabile." />
+  <meta property="og:title" content="Marvel Multiverse Tracker" />
+  <meta property="og:description" content="Tutti i film, le serie TV e gli episodi Marvel organizzati per Terre del Multiverso con watchlist, voti e tracker episodi." />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#070910" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%23e62429'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial Black,sans-serif' font-size='40' font-weight='900' fill='white'>M</text></svg>" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-logo">MARVEL</div>
+        <div>
+          <h1>
+            Multiverse Tracker
+            <span class="admin-pill" id="adminBadge" style="display:none;">ADMIN</span>
+          </h1>
+          <p>Catalogo completo per Terre del Multiverso &bull; Episodi, Trame, Voti e Watchlist</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span class="poster-sync-pill" id="posterSyncPill">
+          <span class="spinner"></span>
+          <span id="posterSyncText">Scaricamento locandine...</span>
+        </span>
+        <button class="btn btn-admin" id="adminPublishBtn" style="display:none;" onclick="publishCatalogToGitHub()" title="Pubblica le modifiche al catalogo su GitHub per tutti">
+          ☁️ Pubblica su GitHub <span class="pending-dot" id="adminPendingBadge" style="display:none;"></span>
+        </button>
+        <button class="btn btn-primary" onclick="openEditModal()">+ Aggiungi Titolo</button>
+        <button class="btn btn-accent-soft" onclick="openPosterSettings()">🖼️ Locandine</button>
+        <button class="btn" onclick="exportJSON()" title="Scarica backup dei tuoi progressi">💾 Backup</button>
+        <button class="btn" onclick="document.getElementById('importFile').click()" title="Ripristina i tuoi progressi da un file JSON">📂 Importa</button>
+        <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(event)" />
+        <button class="btn" onclick="exportCSV()" title="Esporta tabella per Excel">📊 CSV</button>
+        <button class="btn" onclick="openAdminModal()" title="Modalità Admin per salvare su GitHub">🔐 Admin</button>
+        <button class="btn" onclick="openInfoModal()" title="Guida e gestione dati">❓</button>
+      </div>
+    </header>
+
+    <section class="dashboard" id="dashboard"></section>
+
+    <div class="earth-pills-strip" id="earthPills"></div>
+
+    <section class="controls-bar">
+      <div class="views-row">
+        <div class="view-tabs">
+          <button class="view-tab active" data-view="earths" onclick="setView('earths')">🌍 Multiverso (Locandine)</button>
+          <button class="view-tab" data-view="kanban" onclick="setView('kanban')">📋 Watchlist (Kanban)</button>
+          <button class="view-tab" data-view="table" onclick="setView('table')">📅 Tabella Cronologica</button>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+          <label class="toggle-chip" title="Nascondi le serie Marvel TV Legacy e i film Standalone non collegati all'MCU">
+            <input type="checkbox" id="hideLegacyCheck" onchange="render()" />
+            <span>Solo MCU &amp; Multiverso</span>
+          </label>
+          <button class="btn btn-sm" id="toggleAllBtn" onclick="toggleAllEarths()">Comprimi/Espandi Terre</button>
+          <span class="results-count" id="resultsCount"></span>
+        </div>
+      </div>
+
+      <div class="filters-row">
+        <input type="text" id="searchInput" class="search-input" placeholder="🔍 Cerca titolo, trama, saga, Terra o note..." oninput="render()" />
+        <select id="filterEarth" class="filter-select" onchange="render()">
+          <option value="">Tutte le Terre</option>
+        </select>
+        <select id="filterFormat" class="filter-select" onchange="render()">
+          <option value="">Tutti i formati</option>
+          <option value="Film">🎬 Film</option>
+          <option value="Serie TV">📺 Serie TV</option>
+          <option value="Special/Corti">⚡ Special / Corti</option>
+        </select>
+        <select id="filterStatus" class="filter-select" onchange="render()">
+          <option value="">Tutti gli stati</option>
+          <option value="visto">✅ Visto</option>
+          <option value="in_corso">▶️ In corso</option>
+          <option value="da_vedere">📌 Da vedere</option>
+          <option value="da_riguardare">🔁 Da riguardare</option>
+          <option value="in_uscita">⏳ In uscita</option>
+        </select>
+        <select id="filterMcu" class="filter-select" onchange="render()">
+          <option value="">Categoria: Tutte</option>
+          <option value="Sì">MCU Principale</option>
+          <option value="Multiverso">Collegato Multiverso</option>
+          <option value="Legacy TV">Marvel TV Legacy</option>
+          <option value="Standalone">Standalone / Extra</option>
+        </select>
+        <select id="sortBy" class="filter-select" onchange="render()">
+          <option value="year-asc">Anno (1998 → 2027)</option>
+          <option value="year-desc">Anno (2027 → 1998)</option>
+          <option value="title-asc">Titolo (A → Z)</option>
+          <option value="rating-desc">Voto (più alti)</option>
+        </select>
+        <button class="btn btn-sm" onclick="clearFilters()">Pulisci filtri</button>
+      </div>
+    </section>
+
+    <main id="mainContent">
+      <div class="loading-state">
+        <div class="spinner" style="width:24px; height:24px; border-width:3px; margin:0 auto 12px;"></div>
+        Caricamento catalogo del Multiverso...
+      </div>
+    </main>
+  </div>
+
+  <!-- Input nascosto per caricamento locandine dal PC -->
+  <input type="file" id="posterUploadInput" accept="image/*" style="display:none" onchange="handlePosterFileUpload(event)" />
+
+  <!-- Hero Detail Modal -->
+  <div class="modal-backdrop" id="detailBackdrop" onclick="if(event.target===this) closeDetail()">
+    <div class="detail-modal" id="detailModal"></div>
+  </div>
+
+  <!-- Add / Edit Form Modal -->
+  <div class="modal-backdrop" id="editBackdrop" onclick="if(event.target===this) closeEditModal()">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="editModalTitle">Aggiungi Titolo</h2>
+        <button class="btn btn-sm" onclick="closeEditModal()">✕</button>
+      </div>
+      <form id="itemForm" onsubmit="saveEditForm(event)">
+        <input type="hidden" id="editId" />
+        <div class="form-grid">
+          <div class="form-group full">
+            <label for="fTitle">Titolo *</label>
+            <input type="text" id="fTitle" required placeholder="Es. Spider-Man 5" />
+          </div>
+          <div class="form-group">
+            <label for="fYear">Anno *</label>
+            <input type="number" id="fYear" required min="1970" max="2045" value="2027" />
+          </div>
+          <div class="form-group">
+            <label for="fFormat">Formato *</label>
+            <select id="fFormat" onchange="toggleEpisodesField()">
+              <option value="Film">Film</option>
+              <option value="Serie TV">Serie TV</option>
+              <option value="Special/Corti">Special/Corti</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="fEarth">Terra / Universo *</label>
+            <select id="fEarth"></select>
+          </div>
+          <div class="form-group">
+            <label for="fSaga">Fase / Sotto-gruppo</label>
+            <input type="text" id="fSaga" placeholder="Es. Fase 6, Defenders Saga..." />
+          </div>
+          <div class="form-group">
+            <label for="fStatus">Stato *</label>
+            <select id="fStatus">
+              <option value="visto">Visto</option>
+              <option value="in_corso">In corso</option>
+              <option value="da_vedere">Da vedere</option>
+              <option value="da_riguardare">Da riguardare</option>
+              <option value="in_uscita">In uscita</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="fMcu">Categoria / Rilevanza</label>
+            <select id="fMcu">
+              <option value="Sì">MCU Principale</option>
+              <option value="Multiverso">Collegato Multiverso</option>
+              <option value="Legacy TV">Marvel TV Legacy</option>
+              <option value="Standalone">Standalone / Extra</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="fTotalEp">Numero Episodi (0 se film/singolo)</label>
+            <input type="number" id="fTotalEp" min="0" max="100" value="0" />
+          </div>
+          <div class="form-group">
+            <label for="fSearchQuery">Titolo ricerca locandina (EN)</label>
+            <input type="text" id="fSearchQuery" placeholder="Es. Daredevil: Born Again" />
+          </div>
+          <div class="form-group full">
+            <label for="fPoster">Locandina (URL, percorso posters/... oppure incolla con Ctrl+V)</label>
+            <input type="text" id="fPoster" placeholder="https://... oppure premi Ctrl+V dopo aver copiato un'immagine" />
+            <div class="paste-zone" style="margin-top:6px;">
+              <span>📋 Hai copiato un'immagine? Premi <strong>Ctrl+V</strong> o scegli dal PC</span>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="btn btn-xs btn-accent-soft" onclick="pasteFromClipboard('edit')">📋 Incolla</button>
+                <button type="button" class="btn btn-xs" onclick="triggerPosterUpload('edit')">📁 File PC</button>
+                <button type="button" class="btn btn-xs btn-danger" onclick="document.getElementById('fPoster').value=''; showToast('Campo locandina svuotato');">✕</button>
+              </div>
+            </div>
+          </div>
+          <div class="form-group full">
+            <label for="fPlot">Trama</label>
+            <textarea id="fPlot" rows="3" placeholder="Breve sinossi senza spoiler..."></textarea>
+          </div>
+          <div class="form-group full">
+            <label>Voto personale</label>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <div class="stars" id="editModalStars"></div>
+              <button type="button" class="btn btn-xs" onclick="setEditRating(0)">Azzera voto</button>
+            </div>
+          </div>
+          <div class="form-group full">
+            <label for="fNotes">Note personali (visibili solo a te)</label>
+            <textarea id="fNotes" rows="2" placeholder="Es. 32 min, da riguardare prima di Secret Wars..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-danger" id="deleteBtn" style="display:none" onclick="deleteCurrentItem()">🗑 Elimina</button>
+          <div style="display:flex; gap:8px; margin-left:auto;">
+            <button type="button" class="btn" onclick="closeEditModal()">Annulla</button>
+            <button type="submit" class="btn btn-primary">Salva Scheda</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Poster & TMDB Settings Modal -->
+  <div class="modal-backdrop" id="posterSettingsBackdrop" onclick="if(event.target===this) closePosterSettings()">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>🖼️ Gestione Locandine &amp; TMDB</h2>
+        <button class="btn btn-sm" onclick="closePosterSettings()">✕</button>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:16px; font-size:0.87rem;">
+        <div class="info-box">
+          <div style="font-weight:800; margin-bottom:4px;">Stato attuale locandine</div>
+          <div id="posterStatsText" style="color:var(--text-muted);"></div>
+        </div>
+
+        <div>
+          <div style="font-weight:700; margin-bottom:6px;">1. Scaricamento automatico gratuito (senza registrazione)</div>
+          <p style="color:var(--text-muted); font-size:0.81rem; margin-bottom:10px;">
+            Cerca automaticamente le locandine mancanti via iTunes (film) e TVMaze (serie TV) salvandole nella cache del tuo browser.
+          </p>
+          <button class="btn btn-accent-soft" onclick="startPosterSync(false)">🔄 Scarica locandine mancanti (Gratuito)</button>
+        </div>
+
+        <div style="border-top:1px solid var(--border); padding-top:14px;">
+          <div style="font-weight:700; margin-bottom:6px;">2. Qualità HD ufficiale con TMDB (Facoltativo)</div>
+          <p style="color:var(--text-muted); font-size:0.81rem; margin-bottom:10px;">
+            Inserisci una <strong>TMDB API Key v3 gratuita</strong> (da <em>themoviedb.org</em>) per scaricare le locandine ufficiali HD in italiano.
+          </p>
+          <div class="form-group" style="margin-bottom:10px;">
+            <label for="tmdbKeyInput">TMDB API Key (v3)</label>
+            <input type="text" id="tmdbKeyInput" placeholder="Incolla qui la tua chiave TMDB..." />
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <button class="btn btn-primary" onclick="saveTmdbAndSync(false)">🎬 Salva &amp; Scarica mancanti</button>
+            <button class="btn" onclick="saveTmdbAndSync(true)">✨ Sovrascrivi TUTTE in HD</button>
+          </div>
+        </div>
+
+        <div style="border-top:1px solid var(--border); padding-top:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <span style="font-size:0.8rem; color:var(--text-muted);">Apri qualsiasi scheda e premi <strong>Ctrl+V</strong> per incollare una tua locandina!</span>
+          <button class="btn btn-danger btn-sm" onclick="clearPosterCache()">🧹 Svuota mie locandine</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin GitHub Modal -->
+  <div class="modal-backdrop" id="adminBackdrop" onclick="if(event.target===this) closeAdminModal()">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>🔐 Modalità Admin — Pubblicazione GitHub</h2>
+        <button class="btn btn-sm" onclick="closeAdminModal()">✕</button>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:14px; font-size:0.86rem;">
+        <div class="info-box" id="adminStatusBox"></div>
+
+        <p style="color:var(--text-muted); font-size:0.81rem;">
+          Questa sezione serve <strong>solo al proprietario del sito</strong>. Il token viene salvato <strong>esclusivamente nel tuo browser</strong> (mai nel codice pubblico) e ti permette di salvare locandine nella cartella <code>posters/</code> e aggiornare <code>data/catalog.json</code> per tutti con un clic.
+        </p>
+
+        <form onsubmit="saveAdminConfig(event)" style="display:flex; flex-direction:column; gap:11px;">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="ghOwner">Username GitHub *</label>
+              <input type="text" id="ghOwner" required placeholder="es. mario-rossi" />
+            </div>
+            <div class="form-group">
+              <label for="ghRepo">Nome Repository *</label>
+              <input type="text" id="ghRepo" required placeholder="es. marvel-multiverse-tracker" />
+            </div>
+            <div class="form-group">
+              <label for="ghBranch">Branch</label>
+              <input type="text" id="ghBranch" value="main" placeholder="main" />
+            </div>
+            <div class="form-group">
+              <label for="ghToken">GitHub Personal Access Token *</label>
+              <input type="password" id="ghToken" required placeholder="github_pat_..." />
+            </div>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; padding-top:8px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="submit" class="btn btn-primary">💾 Attiva Modalità Admin</button>
+              <button type="button" class="btn btn-accent-soft" onclick="testAdminConnection()">🔌 Verifica connessione</button>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm" id="disableAdminBtn" style="display:none;" onclick="disableAdminMode()">Disattiva Admin</button>
+          </div>
+        </form>
+
+        <div style="border-top:1px solid var(--border); padding-top:12px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+          <span style="font-size:0.79rem; color:var(--text-muted);">
+            Preferisci caricare a mano? Puoi scaricare il <code>catalog.json</code> pubblico pulito (senza i tuoi voti/visti):
+          </span>
+          <button type="button" class="btn btn-sm" onclick="downloadCleanPublicCatalog()">⬇️ Scarica catalog.json pubblico</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Info & Help Modal -->
+  <div class="modal-backdrop" id="infoBackdrop" onclick="if(event.target===this) closeInfoModal()">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>❓ Come funziona Marvel Multiverse Tracker</h2>
+        <button class="btn btn-sm" onclick="closeInfoModal()">✕</button>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:14px; font-size:0.86rem; color:#cbd5e1;">
+        <div class="info-box">
+          <strong>🔒 I tuoi dati restano privati sul tuo dispositivo</strong><br />
+          I film segnati come visti, gli episodi, i voti e le note sono salvati automaticamente nel tuo browser. Non serve alcun account o registrazione.
+        </div>
+        <div class="info-box">
+          <strong>✨ Aggiornamenti automatici del catalogo</strong><br />
+          Quando vengono aggiunti nuovi film, serie TV o locandine al sito, li vedrai apparire automaticamente senza mai perdere i tuoi progressi salvati.
+        </div>
+        <div class="info-box">
+          <strong>📱 Spostare i progressi su un altro dispositivo</strong><br />
+          Usa <strong>💾 Backup</strong> per scaricare un file <code>.json</code> e <strong>📂 Importa</strong> sul tuo smartphone o altro PC per trasferire tutto in un attimo.
+        </div>
+        <div style="border-top:1px solid var(--border); padding-top:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <span style="font-size:0.8rem; color:var(--text-muted);">Vuoi ripartire completamente da zero?</span>
+          <button class="btn btn-danger btn-sm" onclick="resetUserProgress()">↺ Azzera i miei progressi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="js/app.js" defer></script>
+</body>
+</html>
