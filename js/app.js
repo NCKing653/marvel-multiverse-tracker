@@ -126,11 +126,10 @@ const STATUSES = {
   in_uscita: { label: 'In uscita', short: 'In uscita', color: '#64748b', icon: '⏳' }
 };
 
-// Stato in memoria
 let publicCatalog = [];
 let userState = { progress: {}, customItems: [], catalogOverrides: {}, deletedIds: [] };
-let posterCache = {}; // cache automatica iTunes/TVMaze per id
-let items = [];       // vista fusa (Smart Merge)
+let posterCache = {};
+let items = [];
 let currentView = 'earths';
 let collapsedEarths = new Set();
 let activeDetailId = null;
@@ -237,7 +236,6 @@ function buildMergedItems() {
       watchedEpisodes = [...new Set(watchedEpisodes.filter(n => n >= 1 && n <= totalEpisodes))].sort((a, b) => a - b);
     }
 
-    // Priorità locandina: 1) scelta manuale dell'utente, 2) locandina ufficiale da GitHub/catalog.json, 3) cache automatica
     const poster = prog.customPoster !== undefined
       ? prog.customPoster
       : (cat.poster || posterCache[cat.id] || '');
@@ -278,8 +276,8 @@ function buildMergedItems() {
 
 async function fetchPublicCatalog() {
   try {
-    const res = await fetch(`data/catalog.json?v=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const res = await fetch('data/catalog.json?v=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     if (!Array.isArray(data)) throw new Error('catalog.json non valido');
     publicCatalog = data;
@@ -288,19 +286,18 @@ async function fetchPublicCatalog() {
     render();
 
     if (navigator.onLine && items.some(it => !it.poster)) {
-      setTimeout(() => startPosterSync(false), 700);
+      setTimeout(() => startPosterSync(false), 600);
     }
   } catch (err) {
     console.error('Errore caricamento data/catalog.json:', err);
     document.getElementById('mainContent').innerHTML = `
       <div class="empty-state">
         <h3 style="color:#fff; margin-bottom:10px;">⚠️ Impossibile caricare <code>data/catalog.json</code></h3>
-        <p style="max-width:560px; margin:0 auto 14px;">
-          Se hai aperto <code>index.html</code> direttamente dal PC (<code>file://</code>), il browser blocca la lettura di file esterni per sicurezza.<br/>
-          Una volta caricato su <strong>GitHub Pages</strong> (HTTPS) funzionerà automaticamente!
+        <p style="max-width:560px; margin:0 auto 12px;">
+          Dettaglio errore: <code>${escapeHtml(err.message)}</code>
         </p>
-        <p style="font-size:0.8rem; color:var(--text-muted);">
-          Per testarlo in locale sul PC puoi usare "Live Server" di VS Code oppure lanciare <code>python -m http.server</code> nella cartella del progetto.
+        <p style="font-size:0.82rem; color:var(--text-muted); max-width:560px; margin:0 auto;">
+          Controlla su GitHub che il file <code>data/catalog.json</code> esista, sia chiamato esattamente così (tutto minuscolo) e finisca con <code>]</code> senza testo extra sotto.
         </p>
       </div>
     `;
@@ -518,7 +515,6 @@ async function handlePosterDrop(e) {
   }
 }
 
-// Scarica l'immagine già rinominata come {id}.jpg (alternativa manuale a GitHub Admin)
 async function downloadPosterForGitHub(id) {
   const it = items.find(x => x.id === id);
   if (!it || !it.poster) {
@@ -1470,7 +1466,7 @@ function deleteCurrentItem() {
   render();
 }
 
-// --- GitHub Admin API (Pubblicazione Diretta di posters/{id}.jpg e data/catalog.json) ---
+// --- GitHub Admin API ---
 function utf8ToBase64(str) {
   const bytes = new TextEncoder().encode(str);
   let bin = '';
@@ -1570,7 +1566,6 @@ async function uploadSinglePosterToGitHub(id) {
       finalPosterPath = filePath;
     }
 
-    // Aggiorna catalog.json col percorso ufficiale
     if (it.isCustom) {
       const cIdx = userState.customItems.findIndex(c => Number(c.id) === id);
       if (cIdx !== -1) userState.customItems[cIdx].poster = finalPosterPath;
@@ -1582,14 +1577,12 @@ async function uploadSinglePosterToGitHub(id) {
     const jsonText = JSON.stringify(updatedCatalog, null, 2) + '\n';
     await githubPutFile(cfg, 'data/catalog.json', utf8ToBase64(jsonText), `Update catalog poster for ${it.title}`);
 
-    // Allinea lo stato locale e libera lo spazio Base64 dal localStorage!
     publicCatalog = updatedCatalog;
     delete userState.catalogOverrides[id];
     if (userState.progress[id]) delete userState.progress[id].customPoster;
     saveUserState();
     buildMergedItems();
 
-    // Aggiungi cache-buster solo per la visualizzazione immediata dell'Admin
     const previewUrl = finalPosterPath.startsWith('posters/') ? `${finalPosterPath}?v=${Date.now()}` : finalPosterPath;
     updateCardPosterDOM(id, previewUrl);
     if (activeDetailId === id) renderDetailModal(id);
@@ -1613,7 +1606,6 @@ async function publishCatalogToGitHub() {
 
   showToast('☁️ Pubblicazione su GitHub in corso...');
   try {
-    // Se un nuovo titolo ha una locandina incollata in Base64, caricala prima in posters/{id}.jpg!
     for (const it of items) {
       const prog = userState.progress[it.id];
       if (prog?.customPoster && prog.customPoster.startsWith('data:image/')) {
@@ -1723,7 +1715,7 @@ function disableAdminMode() {
   if (activeDetailId) renderDetailModal(activeDetailId);
 }
 
-// --- Poster Auto-Fetch Engine ---
+// --- Poster Auto-Fetch Engine con barra avanzamento live ---
 function fetchJSONP(url, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
     const cbName = 'jsonp_cb_' + Math.random().toString(36).slice(2);
@@ -1867,7 +1859,8 @@ async function startPosterSync(overwriteAll = false) {
 
   for (const it of queue) {
     done++;
-    txt.textContent = `Locandine: ${done}/${queue.length}`;
+    const pct = Math.round((done / queue.length) * 100);
+    txt.innerHTML = `Locandine: ${done}/${queue.length} (${pct}%) <span style="display:inline-block;width:54px;height:6px;background:rgba(255,255,255,0.14);border-radius:99px;overflow:hidden;vertical-align:middle;margin-left:4px;"><span style="display:block;height:100%;width:${pct}%;background:#38bdf8;"></span></span>`;
     const url = await resolvePosterForItem(it, tmdbKey);
     if (url) {
       posterCache[it.id] = url;
@@ -1966,7 +1959,6 @@ function importJSON(event) {
       let importedCount = 0;
 
       if (Array.isArray(parsed)) {
-        // Compatibilità totale con i vecchi backup v1 e v2!
         const pubIds = new Set(publicCatalog.map(x => Number(x.id)));
         parsed.forEach(old => {
           const id = Number(old.id);
@@ -1997,7 +1989,6 @@ function importJSON(event) {
           importedCount++;
         });
       } else if (parsed && typeof parsed === 'object' && parsed.progress) {
-        // Formato v3
         userState.progress = { ...userState.progress, ...parsed.progress };
         if (Array.isArray(parsed.customItems)) {
           const existingIds = new Set([...publicCatalog.map(x => Number(x.id)), ...userState.customItems.map(x => Number(x.id))]);
@@ -2053,7 +2044,6 @@ function exportCSV() {
   showToast('📊 File CSV esportato!');
 }
 
-// Keyboard ESC
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (document.getElementById('editBackdrop').classList.contains('open')) closeEditModal();
