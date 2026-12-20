@@ -1,4 +1,4 @@
-```json
+json
 [
   { "id": 1, "title": "Blade", "year": 1998, "format": "Film", "earth": "Terra-26320", "saga": "Blade", "defaultStatus": "da_vedere", "mcu": "Multiverso", "totalEpisodes": 0, "seasonNum": null, "searchQuery": "Blade", "poster": "", "plot": "Metà umano e metà vampiro, il cacciatore diurno Blade protegge l'umanità da una setta di vampiri decisa a risvegliare un'antica divinità del sangue." },
   { "id": 2, "title": "Blade II", "year": 2002, "format": "Film", "earth": "Terra-26320", "saga": "Blade", "defaultStatus": "da_vedere", "mcu": "Multiverso", "totalEpisodes": 0, "seasonNum": null, "searchQuery": "Blade II", "poster": "", "plot": "Blade è costretto a stringere una fragile alleanza con i suoi nemici vampiri per fermare i Mietitori, una nuova mutazione che divora sia umani che vampiri." },
@@ -152,4 +152,3 @@
   { "id": 150, "title": "Marvel One-Shot: Agent Carter", "year": 2013, "format": "Special/Corti", "earth": "Terra-616", "saga": "Fase 2 / One-Shot", "defaultStatus": "da_vedere", "mcu": "Sì", "totalEpisodes": 0, "seasonNum": null, "searchQuery": "Marvel One-Shot: Agent Carter", "poster": "", "plot": "Cortometraggio canonico: relegata a mansioni d'ufficio dopo la guerra, Peggy Carter affronta in solitaria una missione notturna per recuperare il misterioso siero Zodiac." },
   { "id": 151, "title": "Marvel One-Shot: All Hail the King", "year": 2014, "format": "Special/Corti", "earth": "Terra-616", "saga": "Fase 2 / One-Shot", "defaultStatus": "da_vedere", "mcu": "Sì", "totalEpisodes": 0, "seasonNum": null, "searchQuery": "Marvel One-Shot: All Hail the King", "poster": "", "plot": "Cortometraggio canonico: in prigione dopo Iron Man 3, l'attore Trevor Slattery concede un'intervista a un documentarista che nasconde un legame con il vero Mandarino." }
 ]
-```
