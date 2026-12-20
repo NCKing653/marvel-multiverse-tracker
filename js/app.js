@@ -131,6 +131,7 @@ let userState = { progress: {}, customItems: [], catalogOverrides: {}, deletedId
 let posterCache = {};
 let items = [];
 let currentView = 'earths';
+let activeWatchlistTab = 'da_vedere';
 let collapsedEarths = new Set();
 let activeDetailId = null;
 let editModalRating = 0;
@@ -735,11 +736,11 @@ function updateDetailNotes(id, val) {
 }
 
 // --- Filtering & Sorting ---
-function getFilteredItems() {
+function getFilteredItems(ignoreStatusFilter = false) {
   const q = document.getElementById('searchInput').value.trim().toLowerCase();
   const fEarth = document.getElementById('filterEarth').value;
   const fFormat = document.getElementById('filterFormat').value;
-  const fStatus = document.getElementById('filterStatus').value;
+  const fStatus = ignoreStatusFilter ? '' : document.getElementById('filterStatus').value;
   const fMcu = document.getElementById('filterMcu').value;
   const hideLegacy = document.getElementById('hideLegacyCheck').checked;
   const sort = document.getElementById('sortBy').value;
@@ -856,6 +857,12 @@ function setEarthFilter(code) {
 
 function toggleStatusFilter(statusKey) {
   const el = document.getElementById('filterStatus');
+  if (currentView === 'kanban' && statusKey !== 'in_corso') {
+    activeWatchlistTab = statusKey;
+    el.value = '';
+    render();
+    return;
+  }
   el.value = el.value === statusKey ? '' : statusKey;
   render();
 }
@@ -995,54 +1002,171 @@ function renderEarthsView(list) {
   }).join('');
 }
 
-function renderKanbanView(list) {
-  const order = ['in_corso', 'da_vedere', 'da_riguardare', 'in_uscita', 'visto'];
+// --- Nuova Watchlist Hub (Continua a guardare + Schede ampie + Scelta Casuale) ---
+function setWatchlistTab(tabKey) {
+  activeWatchlistTab = tabKey;
+  document.getElementById('filterStatus').value = '';
+  render();
+}
+
+function pickRandomWatchlistItem() {
+  const baseList = getFilteredItems(true);
+  let pool = baseList.filter(it => it.status === activeWatchlistTab);
+  if (activeWatchlistTab === 'visto' || activeWatchlistTab === 'in_uscita' || pool.length === 0) {
+    pool = baseList.filter(it => it.status === 'da_vedere' || it.status === 'da_riguardare');
+  }
+  if (!pool.length) {
+    showToast('Nessun titolo disponibile da pescare con i filtri attuali!');
+    return;
+  }
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  showToast(`🎲 Stasera potresti guardare: "${pick.title}" (${pick.year})!`);
+  openDetail(pick.id);
+}
+
+function renderWatchlistCard(it) {
+  const earth = getEarthInfo(it.earth);
+  const hasEp = it.totalEpisodes > 0;
+  const w = (it.watchedEpisodes || []).length;
+  const epPct = hasEp ? Math.round((w / it.totalEpisodes) * 100) : 0;
+  const nextEp = hasEp ? getNextEpisode(it) : null;
+
+  let actionButtons = '';
+  if (it.status === 'in_corso') {
+    actionButtons = `
+      ${hasEp && nextEp ? `<button class="btn btn-xs btn-primary" onclick="advanceNextEpisode(${it.id}, event)">+1 Ep (Ep. ${nextEp})</button>` : ''}
+      <button class="btn btn-xs btn-success-soft" onclick="updateStatus(${it.id}, 'visto', event)">✅ Completa</button>
+      <button class="btn btn-xs" onclick="updateStatus(${it.id}, 'da_vedere', event)" title="Rimetti in Da vedere">📌 Pausa</button>
+    `;
+  } else if (it.status === 'da_vedere') {
+    actionButtons = `
+      <button class="btn btn-xs btn-accent-soft" onclick="updateStatus(${it.id}, 'in_corso', event)">▶️ Inizia</button>
+      <button class="btn btn-xs btn-success-soft" onclick="updateStatus(${it.id}, 'visto', event)">✅ Visto</button>
+    `;
+  } else if (it.status === 'da_riguardare') {
+    actionButtons = `
+      ${hasEp
+        ? `<button class="btn btn-xs btn-purple-soft" onclick="event.stopPropagation(); startRewatch(${it.id})">▶️ Avvia Rewatch</button>`
+        : `<button class="btn btn-xs btn-accent-soft" onclick="updateStatus(${it.id}, 'in_corso', event)">▶️ Inizia Rewatch</button>`
+      }
+      <button class="btn btn-xs btn-success-soft" onclick="updateStatus(${it.id}, 'visto', event)">✅ Fatto</button>
+    `;
+  } else if (it.status === 'in_uscita') {
+    actionButtons = `
+      <button class="btn btn-xs btn-accent-soft" onclick="updateStatus(${it.id}, 'da_vedere', event)">📌 Sposta in Da vedere</button>
+    `;
+  } else {
+    actionButtons = `
+      <button class="btn btn-xs btn-purple-soft" onclick="updateStatus(${it.id}, 'da_riguardare', event)">🔁 Metti in Rewatch</button>
+    `;
+  }
+
   return `
-    <div class="kanban-grid">
-      ${order.map(stKey => {
-        const st = STATUSES[stKey];
-        const colItems = list.filter(it => it.status === stKey);
-        return `
-          <div class="kanban-col" style="--col-color:${st.color}">
-            <div class="kanban-header">
-              <span style="font-weight:800; font-size:0.9rem;">${st.icon} ${st.label}</span>
-              <span class="badge badge-format">${colItems.length}</span>
+    <div class="wl-card" style="--earth-color:${earth.color}" onclick="openDetail(${it.id})">
+      <div class="wl-poster" data-thumb-id="${it.id}">
+        <div class="wl-poster-code">${escapeHtml(it.earth)}</div>
+        <div class="wl-poster-name">${escapeHtml(it.title)}</div>
+        ${it.poster ? `<img src="${escapeHtml(it.poster)}" alt="${escapeHtml(it.title)}" loading="lazy" onerror="this.remove()" />` : ''}
+      </div>
+
+      <div class="wl-body">
+        <div class="wl-top-row">
+          <div class="wl-title">${escapeHtml(it.title)}</div>
+          <div class="wl-year">${it.year}</div>
+        </div>
+
+        <div class="wl-meta">
+          <span class="badge badge-earth" style="--earth-color:${earth.color}">${escapeHtml(it.earth)}</span>
+          <span class="badge badge-format">${escapeHtml(it.format)}</span>
+          ${it.saga ? `<span class="badge badge-saga">${escapeHtml(it.saga)}</span>` : ''}
+        </div>
+
+        ${it.plot ? `<div class="wl-plot">${escapeHtml(it.plot)}</div>` : ''}
+
+        ${it.notes ? `<div class="wl-note" title="${escapeHtml(it.notes)}">📝 ${escapeHtml(it.notes)}</div>` : ''}
+
+        ${hasEp ? `
+          <div class="wl-ep-box" onclick="event.stopPropagation()">
+            <div class="wl-ep-row">
+              <span>📺 Episodi: ${w}/${it.totalEpisodes} (${epPct}%)</span>
+              <span>${nextEp ? `Prossimo: Ep. ${nextEp}` : '✅ Stagione conclusa'}</span>
             </div>
-            ${colItems.length ? colItems.map(it => {
-              const earth = getEarthInfo(it.earth);
-              const hasEp = it.totalEpisodes > 0;
-              const w = (it.watchedEpisodes || []).length;
-              const nextEp = hasEp ? getNextEpisode(it) : null;
-              return `
-                <div class="kanban-card" style="--earth-color:${earth.color}" onclick="openDetail(${it.id})">
-                  <div class="thumb-mini" data-thumb-id="${it.id}">
-                    ${escapeHtml(it.earth)}
-                    ${it.poster ? `<img src="${escapeHtml(it.poster)}" loading="lazy" onerror="this.remove()" />` : ''}
-                  </div>
-                  <div class="kanban-body">
-                    <div style="font-weight:800; font-size:0.86rem; line-height:1.25;">${escapeHtml(it.title)}</div>
-                    <div style="display:flex; flex-wrap:wrap; gap:5px; align-items:center;">
-                      <span class="badge badge-earth" style="--earth-color:${earth.color}">${escapeHtml(it.earth)}</span>
-                      <span style="font-size:0.73rem; color:var(--text-muted);">${it.year}</span>
-                    </div>
-                    ${hasEp ? `
-                      <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:0.72rem; color:#7dd3fc;">
-                        <span>📺 Ep. ${w}/${it.totalEpisodes}${nextEp ? ` (Pros. ${nextEp})` : ''}</span>
-                        ${nextEp ? `<button class="ep-plus-btn" onclick="advanceNextEpisode(${it.id}, event)">+1 Ep</button>` : ''}
-                      </div>
-                    ` : ''}
-                    ${it.notes ? `<div class="note-dot">📝 ${escapeHtml(it.notes)}</div>` : ''}
-                    <div style="margin-top:auto; display:flex; justify-content:space-between; align-items:center; gap:6px; padding-top:4px;">
-                      ${renderStatusSelect(it)}
-                      ${renderStars(it)}
-                    </div>
-                  </div>
-                </div>
-              `;
-            }).join('') : '<div style="color:var(--text-muted); font-size:0.8rem; text-align:center; padding:18px 8px;">Nessun titolo</div>'}
+            <div class="ep-mini-bar" style="height:5px;"><div class="ep-mini-bar-fill" style="width:${epPct}%"></div></div>
           </div>
-        `;
-      }).join('')}
+        ` : ''}
+
+        <div class="wl-actions" onclick="event.stopPropagation()">
+          <div class="wl-action-btns">${actionButtons}</div>
+          ${renderStars(it)}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderKanbanView() {
+  // In Watchlist Hub usiamo tutti i filtri tranne lo stato (gestito dai tab dedicati!)
+  const fStatus = document.getElementById('filterStatus').value;
+  if (fStatus && fStatus !== 'in_corso') activeWatchlistTab = fStatus;
+
+  const baseList = getFilteredItems(true);
+  const inCorso = baseList.filter(it => it.status === 'in_corso');
+
+  const tabsDef = [
+    { key: 'da_vedere', label: 'Da vedere', icon: '📌', color: '#f59e0b' },
+    { key: 'da_riguardare', label: 'Da riguardare', icon: '🔁', color: '#a855f7' },
+    { key: 'in_uscita', label: 'In uscita', icon: '⏳', color: '#64748b' },
+    { key: 'visto', label: 'Archivio Visti', icon: '✅', color: '#22c55e' }
+  ];
+
+  const grouped = {
+    da_vedere: baseList.filter(it => it.status === 'da_vedere'),
+    da_riguardare: baseList.filter(it => it.status === 'da_riguardare'),
+    in_uscita: baseList.filter(it => it.status === 'in_uscita'),
+    visto: baseList.filter(it => it.status === 'visto')
+  };
+
+  const activeItems = grouped[activeWatchlistTab] || [];
+
+  return `
+    <div class="watchlist-wrap">
+      ${inCorso.length > 0 ? `
+        <section class="wl-section wl-continue">
+          <div class="wl-section-head">
+            <div class="wl-section-title">
+              <span>▶️ Continua a guardare</span>
+              <span class="badge badge-saga">${inCorso.length} in corso</span>
+            </div>
+            <span style="font-size:0.8rem; color:var(--text-muted);">Riprendi subito da dove ti eri fermato</span>
+          </div>
+          <div class="wl-continue-grid">
+            ${inCorso.map(it => renderWatchlistCard(it)).join('')}
+          </div>
+        </section>
+      ` : ''}
+
+      <section class="wl-section">
+        <div class="wl-tabs-bar">
+          <div class="wl-tabs">
+            ${tabsDef.map(t => `
+              <button class="wl-tab ${activeWatchlistTab === t.key ? 'active' : ''}"
+                      style="--tab-color:${t.color}"
+                      onclick="setWatchlistTab('${t.key}')">
+                <span>${t.icon} ${t.label}</span>
+                <span class="wl-tab-count">${grouped[t.key].length}</span>
+              </button>
+            `).join('')}
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="pickRandomWatchlistItem()" title="Pesca un titolo a caso dalla tua coda da guardare">
+            🎲 Scegli per me
+          </button>
+        </div>
+
+        ${activeItems.length
+          ? `<div class="wl-grid">${activeItems.map(it => renderWatchlistCard(it)).join('')}</div>`
+          : `<div class="empty-state" style="padding:36px 20px;">Nessun titolo in questa sezione con i filtri attuali.</div>`
+        }
+      </section>
     </div>
   `;
 }
@@ -1143,7 +1267,7 @@ function render() {
   document.getElementById('resultsCount').textContent = `${filtered.length} di ${items.length} titoli`;
   const main = document.getElementById('mainContent');
   if (currentView === 'earths') main.innerHTML = renderEarthsView(filtered);
-  else if (currentView === 'kanban') main.innerHTML = renderKanbanView(filtered);
+  else if (currentView === 'kanban') main.innerHTML = renderKanbanView();
   else main.innerHTML = renderTableView(filtered);
 
   main.querySelectorAll('.poster-img').forEach(img => {
@@ -1603,7 +1727,6 @@ async function uploadSinglePosterToGitHub(id) {
     delete userState.catalogOverrides[id];
     if (userState.progress[id]) delete userState.progress[id].customPoster;
 
-    // Mantieni l'anteprima istantanea in sessione finché GitHub Pages finisce il deploy (~30-45s)
     sessionPosterPreview.set(id, instantPreview);
 
     saveUserState();
