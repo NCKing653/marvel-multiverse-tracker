@@ -2068,21 +2068,3 @@ document.addEventListener('keydown', e => {
 populateEarthSelects();
 loadLocalUserState();
 fetchPublicCatalog();
-```
-
----
-
-### Verifica rapida prima del Passo 2
-Controlla di avere questa struttura esatta sul tuo PC:
-```text
-marvel-multiverse-tracker/
-├── index.html
-├── README.md
-├── css/
-│   └── style.css
-├── data/
-│   └── catalog.json
-├── js/
-│   └── app.js
-└── posters/
-    └── .gitkeep   (file vuoto, opzionale)
