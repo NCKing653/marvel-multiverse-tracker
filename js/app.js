@@ -137,6 +137,7 @@ let editModalRating = 0;
 let isSyncingPosters = false;
 let uploadTarget = 'detail';
 const tvmazeShowCache = new Map();
+const sessionPosterPreview = new Map();
 
 // --- Admin Config ---
 function getAdminConfig() {
@@ -236,9 +237,11 @@ function buildMergedItems() {
       watchedEpisodes = [...new Set(watchedEpisodes.filter(n => n >= 1 && n <= totalEpisodes))].sort((a, b) => a - b);
     }
 
-    const poster = prog.customPoster !== undefined
-      ? prog.customPoster
-      : (cat.poster || posterCache[cat.id] || '');
+    const poster = sessionPosterPreview.has(Number(cat.id))
+      ? sessionPosterPreview.get(Number(cat.id))
+      : (prog.customPoster !== undefined
+        ? prog.customPoster
+        : (cat.poster || posterCache[cat.id] || ''));
 
     return {
       id: Number(cat.id),
@@ -284,10 +287,6 @@ async function fetchPublicCatalog() {
     buildMergedItems();
     updateAdminUI();
     render();
-
-    if (navigator.onLine && items.some(it => !it.poster)) {
-      setTimeout(() => startPosterSync(false), 600);
-    }
   } catch (err) {
     console.error('Errore caricamento data/catalog.json:', err);
     document.getElementById('mainContent').innerHTML = `
@@ -297,7 +296,7 @@ async function fetchPublicCatalog() {
           Dettaglio errore: <code>${escapeHtml(err.message)}</code>
         </p>
         <p style="font-size:0.82rem; color:var(--text-muted); max-width:560px; margin:0 auto;">
-          Controlla su GitHub che il file <code>data/catalog.json</code> esista, sia chiamato esattamente così (tutto minuscolo) e finisca con <code>]</code> senza testo extra sotto.
+          Controlla su GitHub che il file <code>data/catalog.json</code> esista, sia chiamato esattamente così (tutto minuscolo) e finisca con <code>]</code>.
         </p>
       </div>
     `;
@@ -332,7 +331,7 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.remove('show'), 2800);
+  showToast._t = setTimeout(() => el.classList.remove('show'), 3000);
 }
 
 function populateEarthSelects() {
@@ -388,9 +387,10 @@ async function applyCustomPosterImage(blob, target = 'detail') {
     } else if (activeDetailId !== null) {
       const it = items.find(x => x.id === activeDetailId);
       if (!it) return;
+      sessionPosterPreview.delete(it.id);
       ensureUserProgress(it.id).customPoster = dataUrl;
       it.poster = dataUrl;
-      if (saveUserState(`🖼️ Locandina incollata (${kb} KB)!${isAdminActive() ? ' Clicca "☁️ Salva su GitHub" per renderla pubblica.' : ''}`)) {
+      if (saveUserState(`🖼️ Locandina incollata (${kb} KB)!${isAdminActive() ? ' Clicca "☁️ Salva locandina su GitHub".' : ''}`)) {
         updateCardPosterDOM(it.id, dataUrl);
         renderDetailModal(it.id);
       }
@@ -404,6 +404,7 @@ function applyCustomPosterUrl(id, urlStr) {
   const clean = (urlStr || '').trim();
   const it = items.find(x => x.id === id);
   if (!it) return;
+  sessionPosterPreview.delete(id);
   const prog = ensureUserProgress(id);
   if (clean) {
     prog.customPoster = clean;
@@ -558,6 +559,7 @@ function updateCardPosterDOM(id, posterUrl) {
       img.onload = () => img.classList.add('loaded');
       img.onerror = () => img.remove();
       img.src = posterUrl;
+      if (img.complete && img.naturalWidth > 0) img.classList.add('loaded');
     }
   }
 
@@ -1441,9 +1443,6 @@ function saveEditForm(e) {
   closeEditModal();
   render();
   if (activeDetailId === savedId) renderDetailModal(savedId);
-
-  const savedItem = items.find(x => x.id === savedId);
-  if (savedItem && !savedItem.poster) fetchSinglePoster(savedId, true);
 }
 
 function deleteCurrentItem() {
@@ -1521,6 +1520,28 @@ async function githubPutFile(cfg, path, base64Content, commitMessage) {
   return res.json();
 }
 
+async function githubDeleteFile(cfg, path, sha, commitMessage) {
+  const url = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${path}`;
+  const res = await fetch(url, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${cfg.token}`,
+      Accept: 'application/vnd.github+json',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      message: commitMessage,
+      sha,
+      branch: cfg.branch || 'main'
+    })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Errore eliminazione GitHub HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
 function buildCleanPublicCatalogArray() {
   const deletedSet = new Set(userState.deletedIds || []);
   const cleanEntry = obj => ({
@@ -1555,7 +1576,8 @@ async function uploadSinglePosterToGitHub(id) {
   const it = items.find(x => x.id === id);
   if (!it || !it.poster) return;
 
-  showToast(`☁️ Caricamento locandina di "${it.title}" su GitHub...`);
+  const instantPreview = it.poster;
+  showToast(`☁️ Salvataggio locandina di "${it.title}" su GitHub...`);
   try {
     let finalPosterPath = it.poster;
 
@@ -1580,14 +1602,16 @@ async function uploadSinglePosterToGitHub(id) {
     publicCatalog = updatedCatalog;
     delete userState.catalogOverrides[id];
     if (userState.progress[id]) delete userState.progress[id].customPoster;
+
+    // Mantieni l'anteprima istantanea in sessione finché GitHub Pages finisce il deploy (~30-45s)
+    sessionPosterPreview.set(id, instantPreview);
+
     saveUserState();
     buildMergedItems();
-
-    const previewUrl = finalPosterPath.startsWith('posters/') ? `${finalPosterPath}?v=${Date.now()}` : finalPosterPath;
-    updateCardPosterDOM(id, previewUrl);
+    updateCardPosterDOM(id, instantPreview);
     if (activeDetailId === id) renderDetailModal(id);
 
-    showToast(`✅ Locandina pubblicata su GitHub (${finalPosterPath})! Online per tutti tra ~30s.`);
+    showToast(`✅ Salvata su GitHub (${finalPosterPath})! Visibile a tutti tra ~40 secondi.`);
   } catch (err) {
     console.error(err);
     alert('Errore durante il salvataggio su GitHub:\n' + err.message);
@@ -1600,28 +1624,39 @@ async function publishCatalogToGitHub() {
 
   const pendingMsg = hasPendingCatalogChanges()
     ? 'Vuoi pubblicare su GitHub le modifiche al catalogo (nuovi titoli / trame / locandine)? I tuoi voti, note e film visti NON verranno pubblicati.'
-    : 'Nessuna nuova modifica al catalogo in attesa. Vuoi comunque risincronizzare data/catalog.json su GitHub?';
+    : 'Vuoi sincronizzare eventuali locandine incollate e data/catalog.json su GitHub?';
 
   if (!confirm(pendingMsg)) return;
 
-  showToast('☁️ Pubblicazione su GitHub in corso...');
+  const pill = document.getElementById('posterSyncPill');
+  const txt = document.getElementById('posterSyncText');
+  pill.classList.add('active');
+  txt.textContent = 'Pubblicazione su GitHub...';
+
   try {
-    for (const it of items) {
+    const toUpload = items.filter(it => {
       const prog = userState.progress[it.id];
-      if (prog?.customPoster && prog.customPoster.startsWith('data:image/')) {
-        const base64Raw = prog.customPoster.split(',')[1];
-        const filePath = `posters/${it.id}.jpg`;
-        await githubPutFile(cfg, filePath, base64Raw, `Add poster for ${it.title} (#${it.id})`);
-        if (it.isCustom) {
-          const c = userState.customItems.find(x => Number(x.id) === it.id);
-          if (c) c.poster = filePath;
-        } else {
-          userState.catalogOverrides[it.id] = { ...(userState.catalogOverrides[it.id] || {}), poster: filePath };
-        }
-        delete prog.customPoster;
+      return prog?.customPoster && prog.customPoster.startsWith('data:image/');
+    });
+
+    for (let i = 0; i < toUpload.length; i++) {
+      const it = toUpload[i];
+      const prog = userState.progress[it.id];
+      txt.textContent = `Upload locandine: ${i + 1}/${toUpload.length}`;
+      const base64Raw = prog.customPoster.split(',')[1];
+      const filePath = `posters/${it.id}.jpg`;
+      await githubPutFile(cfg, filePath, base64Raw, `Add poster for ${it.title} (#${it.id})`);
+      sessionPosterPreview.set(it.id, prog.customPoster);
+      if (it.isCustom) {
+        const c = userState.customItems.find(x => Number(x.id) === it.id);
+        if (c) c.poster = filePath;
+      } else {
+        userState.catalogOverrides[it.id] = { ...(userState.catalogOverrides[it.id] || {}), poster: filePath };
       }
+      delete prog.customPoster;
     }
 
+    txt.textContent = 'Aggiornamento catalog.json...';
     const updatedCatalog = buildCleanPublicCatalogArray();
     const jsonText = JSON.stringify(updatedCatalog, null, 2) + '\n';
     await githubPutFile(cfg, 'data/catalog.json', utf8ToBase64(jsonText), `Update catalog (${updatedCatalog.length} titles)`);
@@ -1633,10 +1668,73 @@ async function publishCatalogToGitHub() {
     saveUserState();
     buildMergedItems();
     render();
-    showToast(`🎉 Catalogo pubblicato su GitHub (${updatedCatalog.length} titoli)! Live tra ~30s.`);
+    pill.classList.remove('active');
+    showToast(`🎉 Pubblicato su GitHub (${toUpload.length} locandine + ${updatedCatalog.length} titoli)! Live tra ~40s.`);
   } catch (err) {
+    pill.classList.remove('active');
     console.error(err);
     alert('Errore pubblicazione GitHub:\n' + err.message);
+  }
+}
+
+async function wipeAllGitHubPosters() {
+  const cfg = getAdminConfig();
+  if (!cfg) { alert('Devi prima attivare la Modalità Admin.'); return; }
+  if (!confirm('⚠️ ATTENZIONE ADMIN:\nVuoi eliminare TUTTE le locandine nella cartella posters/ su GitHub e azzerare le locandine in data/catalog.json?\n\n(I tuoi film visti, voti, episodi e note NON verranno toccati.)')) return;
+
+  closeAdminModal();
+  const pill = document.getElementById('posterSyncPill');
+  const txt = document.getElementById('posterSyncText');
+  pill.classList.add('active');
+  txt.textContent = 'Lettura cartella posters/ su GitHub...';
+
+  try {
+    const listUrl = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/posters?ref=${encodeURIComponent(cfg.branch || 'main')}`;
+    const listRes = await fetch(listUrl, {
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        Accept: 'application/vnd.github+json'
+      }
+    });
+
+    let deletedCount = 0;
+    if (listRes.ok) {
+      const files = await listRes.json();
+      if (Array.isArray(files)) {
+        const toDelete = files.filter(f => f.type === 'file' && f.name !== '.gitkeep');
+        for (let i = 0; i < toDelete.length; i++) {
+          const f = toDelete[i];
+          txt.textContent = `Eliminazione posters/: ${i + 1}/${toDelete.length}`;
+          await githubDeleteFile(cfg, f.path, f.sha, `Remove poster ${f.name}`);
+          deletedCount++;
+        }
+      }
+    }
+
+    txt.textContent = 'Azzeramento data/catalog.json...';
+    publicCatalog.forEach(c => { c.poster = ''; });
+    Object.values(userState.catalogOverrides || {}).forEach(ov => { if (ov) ov.poster = ''; });
+    (userState.customItems || []).forEach(c => { c.poster = ''; });
+
+    const cleanCatalog = buildCleanPublicCatalogArray().map(c => ({ ...c, poster: '' }));
+    const jsonText = JSON.stringify(cleanCatalog, null, 2) + '\n';
+    await githubPutFile(cfg, 'data/catalog.json', utf8ToBase64(jsonText), 'Clear all posters from catalog');
+
+    publicCatalog = cleanCatalog;
+    sessionPosterPreview.clear();
+    posterCache = {};
+    savePosterCache();
+    Object.values(userState.progress || {}).forEach(p => { if (p) delete p.customPoster; });
+    saveUserState();
+    buildMergedItems();
+    render();
+
+    pill.classList.remove('active');
+    showToast(`🧹 Svuotato tutto! ${deletedCount} file eliminati da posters/ e catalog.json azzerato.`);
+  } catch (err) {
+    pill.classList.remove('active');
+    console.error(err);
+    alert('Errore durante lo svuotamento su GitHub:\n' + err.message);
   }
 }
 
@@ -1661,7 +1759,16 @@ function openAdminModal() {
   document.getElementById('ghToken').value = cfg?.token || '';
   document.getElementById('disableAdminBtn').style.display = cfg ? 'inline-flex' : 'none';
   document.getElementById('adminStatusBox').innerHTML = cfg
-    ? `✅ <strong>Modalità Admin attiva</strong> su <code>${escapeHtml(cfg.owner)}/${escapeHtml(cfg.repo)}</code> (branch <code>${escapeHtml(cfg.branch || 'main')}</code>).`
+    ? `
+      <div style="margin-bottom:10px;">
+        ✅ <strong>Modalità Admin attiva</strong> su <code>${escapeHtml(cfg.owner)}/${escapeHtml(cfg.repo)}</code> (branch <code>${escapeHtml(cfg.branch || 'main')}</code>).
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding-top:8px; border-top:1px solid var(--border);">
+        <button type="button" class="btn btn-danger btn-sm" onclick="wipeAllGitHubPosters()">
+          🧹 Svuota TUTTE le locandine su GitHub (posters/ + catalog.json)
+        </button>
+      </div>
+    `
     : `🔒 <strong>Modalità Admin non attiva.</strong> Inserisci i dati del tuo repository GitHub per abilitare il salvataggio diretto di locandine e nuovi titoli.`;
   document.getElementById('adminBackdrop').classList.add('open');
 }
@@ -1715,7 +1822,7 @@ function disableAdminMode() {
   if (activeDetailId) renderDetailModal(activeDetailId);
 }
 
-// --- Poster Auto-Fetch Engine con barra avanzamento live ---
+// --- Poster Search Engine (Manuale / A richiesta) ---
 function fetchJSONP(url, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
     const cbName = 'jsonp_cb_' + Math.random().toString(36).slice(2);
@@ -1821,6 +1928,7 @@ async function fetchSinglePoster(id, silent = false) {
   if (!silent) showToast(`Ricerca locandina per "${it.title}"...`);
   const url = await resolvePosterForItem(it, tmdbKey);
   if (url) {
+    sessionPosterPreview.delete(id);
     posterCache[id] = url;
     savePosterCache();
     if (userState.progress[id]?.customPoster !== undefined) {
@@ -1863,6 +1971,7 @@ async function startPosterSync(overwriteAll = false) {
     txt.innerHTML = `Locandine: ${done}/${queue.length} (${pct}%) <span style="display:inline-block;width:54px;height:6px;background:rgba(255,255,255,0.14);border-radius:99px;overflow:hidden;vertical-align:middle;margin-left:4px;"><span style="display:block;height:100%;width:${pct}%;background:#38bdf8;"></span></span>`;
     const url = await resolvePosterForItem(it, tmdbKey);
     if (url) {
+      sessionPosterPreview.delete(it.id);
       posterCache[it.id] = url;
       if (overwriteAll && userState.progress[it.id]?.customPoster !== undefined) {
         delete userState.progress[it.id].customPoster;
@@ -1886,8 +1995,9 @@ async function startPosterSync(overwriteAll = false) {
 // --- Poster Settings & Info Modals ---
 function openPosterSettings() {
   const loaded = items.filter(it => it.poster).length;
+  const official = items.filter(it => it.catalogPoster).length;
   document.getElementById('posterStatsText').textContent =
-    `${loaded} locandine visibili su ${items.length} titoli (${items.length - loaded} mancanti).`;
+    `${loaded} locandine visibili su ${items.length} titoli (${official} ufficiali salvate su GitHub).`;
   document.getElementById('tmdbKeyInput').value = localStorage.getItem(TMDB_KEY_STORAGE) || '';
   document.getElementById('posterSettingsBackdrop').classList.add('open');
 }
@@ -1905,6 +2015,7 @@ function saveTmdbAndSync(overwriteAll) {
 
 function clearPosterCache() {
   if (!confirm('Vuoi svuotare le locandine nella cache del tuo browser? (Le locandine ufficiali su GitHub e i tuoi voti restano intatti)')) return;
+  sessionPosterPreview.clear();
   posterCache = {};
   savePosterCache();
   Object.values(userState.progress).forEach(p => { if (p) delete p.customPoster; });
@@ -1931,7 +2042,7 @@ function resetUserProgress() {
   render();
 }
 
-// --- Backup JSON (compatibile con v1, v2 e v3!) & CSV ---
+// --- Backup JSON & CSV ---
 function exportJSON() {
   const payload = {
     version: 3,
